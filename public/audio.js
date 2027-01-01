@@ -61,6 +61,11 @@ const sfx={
  star(i){tone(784*Math.pow(1.26,i),.9,'triangle',.18,undefined,0,.8);tone(1568*Math.pow(1.26,i),.6,'sine',.06,undefined,.03,.8);},
  win(){[523,659,784,1047,1319].forEach((f,i)=>{tone(f,.9,'triangle',.15,f,i*.1,.7);tone(f/2,.7,'sawtooth',.035,f/2,i*.1,.5);});},
  no(){tone(200,.18,'square',.1,130);},buy(){tone(1200,.12,'sine',.12);tone(1800,.4,'sine',.12,1800,.08);hiss(.08,5200,.2);},
+ horn(v=1,p=1){for(const[f,d]of[[233,0],[294,.0],[349,.01]]){tone(f*p,.55,'sawtooth',.06*v,f*p*.985,d,.5);tone(f*p*2,.5,'square',.014*v,f*p*1.97,d,.5);}},
+ bell(x=0){const f=[523,587,659,784][Math.abs(x|0)%4];[[1,.16,1.6],[2.01,.08,1.1],[2.99,.05,.7],[5.4,.03,.3]].forEach(([m,a,d])=>tone(f*m,d,'sine',a,f*m,0,.6));},
+ smash(){hiss(.09,900,.7,0,{q:.6,wet:.15});thud(.45,0,120);for(let i=0;i<4;i++)hiss(.05,rnd(900,2600),.3,.02+i*.03,{q:2,wet:.1});},
+ cannon(){thud(1.3,0,44);hiss(1.6,240,1.6,0,{type:'lowpass',to:50,wet:.6,q:.4});hiss(.2,1500,.8,0,{wet:.4});},
+ geyser(){grit('wash',2,3.4,0,{lp:2600});grit('spray',2.4,2.6,.05,{hp:700,wet:.4});},
  throw(){hiss(.16,900,.3,0,{to:2200});},burst(){grit('wash',.25,2.4,0);grit('spray',.4,1.6,.01,{hp:900});tone(300,.07,'sine',.2,120);},
  gull(pan=0,v=1){const f=rnd(900,1250);for(let i=0;i<2+Math.random()*3;i++){tone(f*1.35,.22,'triangle',.022*v,f*.82,i*.27,.9);tone(f*2.7,.18,'sine',.01*v,f*1.7,i*.27,.9);}},
  dolphin(){for(let i=0;i<7;i++)tone(rnd(2400,3600),.05,'sine',.02,rnd(4200,6200),i*.045,.7);},
@@ -77,7 +82,7 @@ function foley(dt,q){if(!AC)return;const{sp,air,th,slip,turn,boost,dive,crash,wa
   const cv=clamp(Math.abs(slip)*.12+Math.abs(turn)*v*.6,0,1.4);loop('hull',w*v*(.35+.4*cv),220,.05);loop('wash',w*(.12+.5*v+cv*.4),1400+v*2000,.06);loop('spray',w*(v*.22+cv*.75)*ss(4,12,sp),1700,.05);loop('slap',w*v*(.3+wave*.5),1500,.06);panTo('spray',turn*.5);
   const gu=.86+.14*noise(time*.55,4);loop('wind',(.05+v*.6*(air?1.3:1)+(MD.storm?.4:0))*gu,70,.12);loop('rush',ss(12,34,sp)*.55*(air?1.4:1)*gu,1300,.1);loop('rain',MD.storm?.5:0,2600,.3);
   if(dive!==uw){uw=dive;const p=world.frequency;p.cancelScheduledValues(t);p.setTargetAtTime(dive?380:18000,t,dive?.05:.16);}loop('under',dive?1:0,420,.1);
-  const h=openSea?-40:H(P.x,P.z);loop('shore',ss(-9,-.5,h)*.7,3800,.3);const cr=q.crowd||0;loop('crowd',cr*.3,820+Math.sin(time*3)*90,.3);loop('rumble',q.rogue*1.2,70+q.rogue*60);loop('roar',q.rogue*q.rogue*.9,220+q.rogue*240);
+  const h=openSea?-40:H(P.x,P.z);loop('shore',ss(-9,-.5,h)*.7,3800,.3);const cr=q.crowd||0;loop('crowd',cr*.3,820+Math.sin(time*3)*90,.3);loop('rumble',q.rogue*1.2,70+q.rogue*60);loop('roar',q.rogue*q.rogue*.9+(q.fall||0)*.5,220+q.rogue*240+(q.fall||0)*420);
   // the two nearest engines, with distance, side and doppler
   const L=q.others||[];for(let i=0;i<2;i++){const k=i?'riv2':'riv',o=L[i];if(!o){loop(k,0);continue;}const dx=o.x-cam.position.x,dz=o.z-cam.position.z,d=Math.hypot(dx,dz)+.1;cam.getWorldDirection(_v);panTo(k,(dx*-_v.z+dz*_v.x)/(d+3)*.9);const cl=((o.vx-P.vx)*dx+(o.vz-P.vz)*dz)/d;pitch(k,(.62+Math.hypot(o.vx,o.vz)*.034+i*.06)*clamp(1-cl/200,.85,1.15));loop(k,.85/(1+d*.11)*(d<90?1:0),1300,.08);}
   gullT-=dt;if(gullT<0){gullT=rnd(3,9);if(!openSea&&!MD.night&&!MD.storm)sfx.gull(rnd(-1,1),clamp(1.2-Math.max(0,-H(P.x,P.z)-6)*.05,.25,1));if(pod.near)sfx.dolphin();}}
@@ -88,7 +93,7 @@ let mN=0,mS=0,mI=0,mT=0;
 const SCL=[[0,4,7,11,14],[0,3,7,10,14],[0,4,7,9,14],[0,3,7,8,14],[0,4,7,11,16],[0,3,7,10,13]],PRG=[[0,-3,5,-5],[0,-4,3,-2],[0,5,-3,-5],[0,-4,-2,-5],[0,4,-3,5],[0,1,-4,-2]],ROOT=[0,-3,2,-5,3,-7],BPM=[118,112,108,122,120,132];
 const musicState=(i,t)=>{mI+=(clamp(i,0,1)-mI)*.02;mT=t;if(AC){const c=mode==='pause'?420:mode==='run'?(t===2?600:2400+mI*mI*14000):1500;musLP.frequency.setTargetAtTime(c,AC.currentTime,t===1?.18:.35);}};
 function chordPad(fs,len,v,at){for(const f of fs)for(const e of[-5,6]){const o=AC.createOscillator(),g=AC.createGain(),l=AC.createBiquadFilter(),n=AC.currentTime+at;o.type='sawtooth';o.frequency.value=f;o.detune.value=e;l.type='lowpass';l.frequency.setValueAtTime(380,n);l.frequency.linearRampToValueAtTime(700+mI*1500,n+len*.5);l.frequency.linearRampToValueAtTime(380,n+len);g.gain.setValueAtTime(.0001,n);g.gain.linearRampToValueAtTime(v,n+len*.25);g.gain.linearRampToValueAtTime(.0001,n+len*1.1);o.connect(l).connect(g).connect(musBus);o.start(n);o.stop(n+len*1.12);}}
-function music(){if(!AC||!(S.set.mus>0)||!C)return;if(mN<AC.currentTime)mN=AC.currentTime+.05;const m=C.mi||0,run=mode==='run',av=run&&C.mode==='rogue',bpm=run?(C.mode==='hub'?96:MD.bpm)+(av?14:0):78,sx=60/bpm/4,sc=av?SCL[3]:SCL[m],pr_=av?PRG[3]:PRG[m],M=(o)=>({bus:musBus,wet:0,...o});
+function music(){if(!AC||!(S.set.mus>0)||!C)return;if(mN<AC.currentTime)mN=AC.currentTime+.05;const m=(C.mi||0)%6,run=mode==='run',av=run&&C.mode==='rogue',bpm=run?(C.mode==='hub'?96:MD.bpm)+(av?14:0):78,sx=60/bpm/4,sc=av?SCL[3]:SCL[m],pr_=av?PRG[3]:PRG[m],M=(o)=>({bus:musBus,wet:0,...o});
   while(mN<AC.currentTime+.28){const at=mN-AC.currentTime,b=mS%16,bar=mS/16|0,ch=pr_[bar%4],hz=n=>220*Math.pow(2,(n+ROOT[m])/12),I=run?mI:.12,T_=(f,t,ty,v,to,a=0)=>tone(f,t,ty,v,to||f,at+a,0,musBus,.004),fill=bar%4===3&&b>11;
     if(b===0){chordPad([hz(ch-12),hz(ch+sc[1]),hz(ch+sc[2]),hz(ch+sc[3])],sx*16,.013,at);T_(hz(ch-24),sx*7,'sine',.12);}
     if(run){if(b%4===0&&(I>.16||b%8===0)){T_(150,.2,'sine',.42,40);hiss(.02,2500,.12,at,M());}if(I>.6&&(b===7||b===14))T_(140,.14,'sine',.28,42);

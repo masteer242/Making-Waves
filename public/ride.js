@@ -4,7 +4,9 @@ const newCraft=(x,z,h,st={})=>({x,y:0,z,h,vx:0,vy:0,vz:0,yr:0,pit:0,rol:0,air:0,
 const speedOf=c=>Math.hypot(c.vx,c.vz);
 /* events the game listens to */
 let EV={};
-function surf(c,x,z,wk){let y=eta(x,z);if(wk)for(const o of CRAFT)if(o!==c)y+=o.trail.lift(x,z,seaT);return y;}
+/* boats under way: solid, and their wakes are big enough to jump */
+const movers=[];
+function surf(c,x,z,wk){let y=eta(x,z);if(wk&&!openSea)for(const m of movers)if(Math.abs(m.x-x)+Math.abs(m.z-z)<150)y+=m.trail.lift(x,z,seaT)*m.wk;if(wk)for(const o of CRAFT)if(o!==c)y+=o.trail.lift(x,z,seaT);return y;}
 let CRAFT=[],seaT=0;
 function stepCraft(c,dt){const I=c.in,me=c===P;c.inv=Math.max(0,c.inv-dt);c.cut=Math.max(0,c.cut-dt);c.sq=Math.max(0,c.sq-dt*2.4);
   if(c.crash>0){c.crash-=dt;c.boost=0;const k=Math.exp(-1.6*dt);c.vx*=k;c.vz*=k;c.fv=c.sv=c.bv=0;if(c.crash<=0){c.inv=1.8;c.flip=c.spin=c.barrel=0;EV.remount&&EV.remount(c);}}
@@ -36,6 +38,7 @@ function stepCraft(c,dt){const I=c.in,me=c===P;c.inv=Math.max(0,c.inv-dt);c.cut=
     c.at+=dt;c.vy-=GR*dt;c.y+=c.vy*dt;c.slip=0;if(ctl)airTricks(c,dt,th,br,st);c.pit+=(clamp(Math.atan2(c.vy,Math.max(6,Math.abs(vf)))*.55,-.5,.7)-c.pit)*(1-Math.exp(-2.6*dt));c.rol*=Math.exp(-2.4*dt);c.lean*=Math.exp(-3*dt);
     if(c.y<=yT&&c.vy<vs+.5&&c.at>.03)touch(c,W_,vs,yT);}
   c.x+=c.vx*dt;c.z+=c.vz*dt;
+  if(!openSea&&!c.air)whirlPull(c,dt);
   // boost
   c.boost=ctl&&I.boost&&c.stk>0&&(th||c.air)?1:0;if(c.boost)c.stk=Math.max(0,c.stk-dt*(.3/(c.tank||1)));else if(c.regen)c.stk=Math.min(1,c.stk+dt*.045);
   if(c.dv<=0||H(c.x,c.z)>-2.4)shoreline(c,px,pzz,dt);if(c.dv<=0)hitThings(c,dt);if(!openSea)bounds(c,dt);c.trail.mark(c.x,c.z,c.h,c.air||c.dv>0?0:Math.max(0,vf),seaT);}
@@ -56,12 +59,14 @@ function shoreline(c,px,pzz,dt){const h=H(c.x,c.z);if(h<-.62)return;const e=1.6,
   if(h>-.35){const d=Math.min(1.2,(h+.35)/Math.max(.12,g));c.x+=nx*d;c.z+=nz*d;}if(vn<0){const hard=g>.5;if(hard&&-vn>11&&c.crash<=0&&c.inv<=0&&c===P){EV.crash&&EV.crash(c,'Hit the rocks');}else if(-vn>4)EV.hit&&EV.hit(c,-vn*(hard?1:.4),hard?'rock':'sand');c.vx-=nx*vn*(hard?1.3:1.04);c.vz-=nz*vn*(hard?1.3:1.04);}
   const q=Math.exp(-dt*(h>-.4?2.2:.6));c.vx*=q;c.vz*=q;c.y=Math.max(c.y,Math.min(h+.35,c.y+.5));if(c.air&&c.y<=h+.4){c.air=0;c.vy=0;finish_(c,0,0);}}
 const TOPS={pier:1.35,boat:1.7,buoy:1.5,root:2.4,wreck:4.5,quay:9,ship:9};
-function hitThings(c,dt){for(const o of nearSolids(c.x,c.z)){if(o.off)continue;let nx,nz,d;if(o.r){const dx=c.x-o.x,dz=c.z-o.z,q=Math.hypot(dx,dz)||.01;d=o.r+.72-q;if(d<=0){if(o.r<4&&d>-1.5&&c===P)EV.near&&EV.near(o);continue;}nx=dx/q;nz=dz/q;}
+function hitThings(c,dt){for(const o of movers.length&&!openSea?[...nearSolids(c.x,c.z),...movers]:nearSolids(c.x,c.z)){if(o.off)continue;let nx,nz,d;if(o.r){const dx=c.x-o.x,dz=c.z-o.z,q=Math.hypot(dx,dz)||.01;d=o.r+.72-q;if(d<=0){if(o.r<4&&d>-1.5&&c===P)EV.near&&EV.near(o);continue;}nx=dx/q;nz=dz/q;}
     else{const dx=c.x-o.x,dz=c.z-o.z,a=dx*o.s+dz*o.c,b=dx*o.c-dz*o.s,ex=o.hw+.7-Math.abs(b),ez=o.hl+.7-Math.abs(a);if(ex<=0||ez<=0)continue;if(ex<ez){const e=Math.sign(b);nx=o.c*e;nz=-o.s*e;d=ex;}else{const e=Math.sign(a);nx=o.s*e;nz=o.c*e;d=ez;}}
     if(c.y>(o.top||TOPS[o.k]||o.r||1.5))continue;const vn=c.vx*nx+c.vz*nz;c.x+=nx*Math.min(d,1.5);c.z+=nz*Math.min(d,1.5);if(vn<0){const soft=o.k==='buoy';if(!soft&&-vn>9.5&&c.crash<=0&&c.inv<=0&&c===P)EV.crash&&EV.crash(c,o.k==='boat'||o.k==='ship'?'Hit a boat':o.k==='pier'?'Hit the pier':'Wiped out');else EV.hit&&EV.hit(c,-vn,o.k,o);const q=soft?.5:1.35;c.vx-=nx*vn*q;c.vz-=nz*vn*q;if(c.air&&!soft){c.vx+=nx*2;c.vz+=nz*2;}}}
   for(const o of CRAFT){if(o===c||o.gone||o.dv>0)continue;const dx=c.x-o.x,dz=c.z-o.z,q=Math.hypot(dx,dz);if(q>1.9||q<.01||Math.abs(c.y-o.y)>1.1)continue;const nx=dx/q,nz=dz/q,d=1.9-q,rv=(c.vx-o.vx)*nx+(c.vz-o.vz)*nz;c.x+=nx*d*.5;c.z+=nz*d*.5;if(rv<0){c.vx-=nx*rv*.62;c.vz-=nz*rv*.62;if(!o.net){o.vx+=nx*rv*.55;o.vz+=nz*rv*.55;}EV.hit&&(c===P||o===P)&&EV.hit(P,-rv*.6,'ski',o);}}}
-function bounds(c,dt){let x=0,z=0;if(Math.abs(c.x)>800)x=-Math.sign(c.x)*(Math.abs(c.x)-800);if(c.z>790)z=790-c.z;if(x||z){c.vx+=clamp(x*.5,-24,24)*dt;c.vz+=clamp(z*.5,-24,24)*dt;const m=Math.hypot(x,z);if(m>55){const q=Math.exp(-dt*3);c.vx*=q;c.vz*=q;c.x+=x/m*dt*8;c.z+=z/m*dt*8;}EV.edge&&c===P&&EV.edge();}}
+function bounds(c,dt){let x=0,z=0;if(Math.abs(c.x)>1690)x=-Math.sign(c.x)*(Math.abs(c.x)-1690);if(c.z>1690)z=1690-c.z;if(c.z<-1690)z=-1690-c.z;if(x||z){c.vx+=clamp(x*.5,-24,24)*dt;c.vz+=clamp(z*.5,-24,24)*dt;const m=Math.hypot(x,z);if(m>55){const q=Math.exp(-dt*3);c.vx*=q;c.vz*=q;c.x+=x/m*dt*8;c.z+=z/m*dt*8;}EV.edge&&c===P&&EV.edge();}}
 
+/* the whirlpool drags you round and in. Ride with it and it slings you out faster */
+function whirlPull(c,dt){const dx=c.x-WH.x,dz=c.z-WH.z,d=Math.hypot(dx,dz);if(d>95||d<1)return;const k=ss(95,18,d)*(d<8?.3:1),tx=-dz/d,tz=dx/d;c.vx+=(tx*9-dx/d*5.2)*k*dt;c.vz+=(tz*9-dz/d*5.2)*k*dt;if(c===P)EV.whirl&&EV.whirl(k,(c.vx*tx+c.vz*tz));}
 /* ---------- Rivals: they steer real craft, so they drift wide, hit waves and get it wrong ---------- */
 const RIV=[['Klara',{id:0,sty:'clean'}],['Dimitri',{id:1,sty:'bully'}],['Suki',{id:3,sty:'stunt'}],['Old Bosun',{id:4,sty:'steady'}],['Amara',{id:2,sty:'clean'}],['Rafa',{id:3,sty:'wild'}],['Freya',{id:5,sty:'stunt'}]];
 const RLOOK=[{skin:'#efc6a4',hair:'#c79a4b',hs:'pony',f:1,age:28,suit:'#8f1f1c',trim:'#f4efe6'},{skin:'#dca27c',hair:'#2a1d14',hs:'short',beard:.7,age:39,h:1.05,sh:1.12,bk:1.12,wa:1.08,suit:'#1b1e25',trim:'#f2b41c'},{skin:'#e8bd96',hair:'#6b2f7a',hs:'crop',f:1,age:22,h:.94,sh:.92,suit:'#4b2a80',trim:'#f0e9ff'},{skin:'#c98f6b',hair:'#d8d8d2',hs:'cap',beard:1,age:66,wa:1.2,bk:1.12,suit:'#132238',trim:'#e8641b'},{skin:'#4f3121',hair:'#120d0a',hs:'helm',f:1,age:30,suit:'#16557f',trim:'#ffe14d'},{skin:'#b57e56',hair:'#17110d',hs:'long',age:25,h:1.03,bk:.95,suit:'#7f1f52',trim:'#ffffff'},{skin:'#f1cdb0',hair:'#a8431f',hs:'pony',f:1,age:33,h:1.04,suit:'#3e4a24',trim:'#e8e0c8'}];

@@ -1,16 +1,19 @@
 /* Making Waves: the sea.
    The same wave sums run on the processor (for the physics) and on the graphics card (for the picture), so what you see is what you hit.
    Wakes are a real 2D wave-equation solver that travels with you. */
-const MAPS=1800,MN=512,mapH=new Float32Array(MN*MN).fill(-26),mapE=new Float32Array(MN*MN).fill(1);
+const MAPS=3600,MN=1024,mapH=new Float32Array(MN*MN).fill(-26),mapE=new Float32Array(MN*MN).fill(1);
 /* bilinear read of a map grid, matching the texture unit on the card */
 function mapAt(A,x,z){const u=clamp((x/MAPS+.5)*MN-.5,0,MN-1.001),v=clamp((z/MAPS+.5)*MN-.5,0,MN-1.001),i=u|0,j=v|0,a=u-i,b=v-j,o=j*MN+i;return(A[o]*(1-a)+A[o+1]*a)*(1-b)+(A[o+MN]*(1-a)+A[o+MN+1]*a)*b;}
 let openSea=0; // 1 = endless ocean (Rogue Wave)
 const H=(x,z)=>openSea?-40:mapAt(mapH,x,z);
 /* [direction, wavelength, height] */
 const WV=[[.35,78,.40],[1.15,46,.27],[-.4,29,.17],[.85,17.5,.095],[2.1,10.5,.05],[-1.2,6.2,.026]].map(([a,l,h])=>{const k=TAU/l;return{x:Math.sin(a)*k,z:Math.cos(a)*k,w:Math.sqrt(9.81*k),h};});
+/* the whirlpool: a real dip in the sea, the same on the processor and the card */
+const WH={x:640,z:860,r:26,d:5.5};
+const whirl=(x,z)=>{if(openSea)return 0;const q=((x-WH.x)**2+(z-WH.z)**2)/(WH.r*WH.r);return q>16?0:WH.d/(1+q*q*.6+q);};
 const seaS={amp:1,t:0,rz:-1e6,rh:0};
 const seaEnergy=(x,z)=>{if(openSea)return 1;const d=clamp(-mapAt(mapH,x,z)/7,0,1);return(d*d*(3-2*d)*.95+.05)*mapAt(mapE,x,z);};
-function eta(x,z){const t=seaS.t;let s=0;for(const w of WV){const f=.5+.5*Math.sin(w.x*x+w.z*z-w.w*t);s+=w.h*(2*f*f-.75);}s*=seaS.amp*seaEnergy(x,z);if(seaS.rh){const d=z-seaS.rz,c=Math.cosh(d/(d>0?11:34));s+=seaS.rh/(c*c);}return s;}
+function eta(x,z){const t=seaS.t;let s=0;for(const w of WV){const f=.5+.5*Math.sin(w.x*x+w.z*z-w.w*t);s+=w.h*(2*f*f-.75);}s*=seaS.amp*seaEnergy(x,z);if(seaS.rh){const d=z-seaS.rz,c=Math.cosh(d/(d>0?11:34));s+=seaS.rh/(c*c);}return s-whirl(x,z);}
 
 const waterU={...T.UniformsUtils.clone(T.UniformsLib.lights),...skyU,uF:{value:foamTex},uMap:{value:null},uOpen:{value:0},uW:{value:WV.map(w=>new T.Vector4(w.x,w.z,0,w.h))},uAmp:{value:1},uR:{value:V2(-1e6,0)},
  uWk:{value:null},uWc:{value:new T.Vector4(0,0,96,0)},uWp:{value:1/512},deep:{value:new T.Color('#04384f')},shal:{value:new T.Color('#2fd0c4')},sand:{value:new T.Color('#e8d3a0')},fogC:{value:new T.Color()},fogR:{value:V2(160,1500)},uC:{value:V3()},land:{value:new T.Color('#2f5a34')},uQ:{value:1},gl:{value:1},amb:{value:1}};
@@ -18,13 +21,14 @@ const WAVEG=`uniform vec4 uW[6];uniform vec2 uR;uniform float uAmp,uOpen;uniform
 vec2 mapc(vec2 p){return uOpen>.5?vec2(-40.,1.):texture2D(uMap,p/${MAPS}.+.5).rg;}
 float energy(vec2 m){float d=clamp(-m.x/7.,0.,1.);return uOpen>.5?1.:(d*d*(3.-2.*d)*.95+.05)*m.y;}
 float rogue(float z){if(uR.y<=0.)return 0.;float d=z-uR.x;float c=cosh(clamp(d/(d>0.?11.:34.),-12.,12.));return uR.y/(c*c);}
+float whirl(vec2 p){if(uOpen>.5)return 0.;vec2 d=p-vec2(640.,860.);float q=dot(d,d)/676.;return q>16.?0.:5.5/(1.+q*q*.6+q);}
 float swell(vec2 p,out vec2 g){float s=0.;g=vec2(0.);for(int i=0;i<6;i++){float a=dot(uW[i].xy,p)-uW[i].z;float f=.5+.5*sin(a);s+=uW[i].w*(2.*f*f-.75);g+=uW[i].w*2.*f*cos(a)*uW[i].xy;}return s;}`;
 const waterM=new T.ShaderMaterial({uniforms:waterU,lights:true,transparent:true,vertexShader:`
 #include <common>
 #include <shadowmap_pars_vertex>
 ${WAVEG}
 uniform vec3 uC;uniform sampler2D uWk;uniform vec4 uWc;varying vec3 vP;varying vec2 vMp;varying float vH;
-void main(){vec2 t=position.xz;vec2 a=abs(t);vec2 p=sign(t)*(56.*a+3100.*a*a*a*a*a*a*a)+uC.xz;vec2 mp=mapc(p);float e=energy(mp);vec2 g;float far=1.-smoothstep(900.,2200.,length(p-uC.xz));float s=swell(p,g)*uAmp*e*far+rogue(p.y);
+void main(){vec2 t=position.xz;vec2 a=abs(t);vec2 p=sign(t)*(56.*a+3100.*a*a*a*a*a*a*a)+uC.xz;vec2 mp=mapc(p);float e=energy(mp);vec2 g;float far=1.-smoothstep(900.,2200.,length(p-uC.xz));float s=swell(p,g)*uAmp*e*far+rogue(p.y)-whirl(p);
  vec2 u=(p-uWc.xy)/uWc.z+.5;if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.){vec2 q=abs(u-.5)*2.;s+=texture2D(uWk,u).r*smoothstep(1.,.8,max(q.x,q.y));}
  vP=vec3(p.x,s,p.y);vMp=mp;vH=s;vec4 worldPosition=vec4(vP,1.);vec3 transformedNormal=vec3(0.,1.,0.);
  #include <shadowmap_vertex>
@@ -36,6 +40,7 @@ fragmentShader:`
 ${SKYF}${WAVEG}
 uniform sampler2D uN,uF,uWk;uniform vec4 uWc;uniform float uWp,uT,uQ,gl,amb;uniform vec3 deep,shal,sand,fogC,land;uniform vec2 fogR;varying vec3 vP;varying vec2 vMp;varying float vH;
 void main(){vec2 p=vP.xz;vec3 V=cameraPosition-vP;float D=length(V);V/=D;vec2 m=mapc(p);float e=energy(m);vec2 g;swell(p,g);g*=uAmp*e;if(uR.y>0.)g.y+=(rogue(p.y+.4)-rogue(p.y-.4))/.8;
+ float wq=length(p-vec2(640.,860.));bool inW=uOpen<.5&&wq<104.;if(inW)g-=vec2(whirl(p+vec2(.5,0.))-whirl(p-vec2(.5,0.)),whirl(p+vec2(0.,.5))-whirl(p-vec2(0.,.5)));
  float dep=vP.y-m.x;float n1=exp(-D*.0035),n2=exp(-D*.016),n3=exp(-D*.06);float ch=.35+.65*clamp(e*uAmp,0.,1.6);
  vec2 r=(texture2D(uN,p*.021+vec2(uT*.011,uT*.006)).rg-.5)*.5*n1+(texture2D(uN,p*.063-vec2(uT*.021,-uT*.013)).rg-.5)*.55*n1+(texture2D(uN,p.yx*.19+vec2(uT*.05,uT*.032)).rg-.5)*.42*n2+(texture2D(uN,p*.61-vec2(uT*.09,uT*.05)).rg-.5)*.3*n3;g+=r*ch*.9;
  float fm=0.;vec2 u=(p-uWc.xy)/uWc.z+.5;float wf=0.;if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.){vec2 q=abs(u-.5)*2.;wf=smoothstep(1.,.8,max(q.x,q.y));vec4 w=texture2D(uWk,u);float a=texture2D(uWk,u+vec2(uWp,0.)).r-texture2D(uWk,u-vec2(uWp,0.)).r,b=texture2D(uWk,u+vec2(0.,uWp)).r-texture2D(uWk,u-vec2(0.,uWp)).r;g+=vec2(a,b)/(2.*uWp*uWc.z)*wf;fm=w.b*wf;}
@@ -60,6 +65,7 @@ void main(){vec2 p=vP.xz;vec3 V=cameraPosition-vP;float D=length(V);V/=D;vec2 m=
  float la=texture2D(uF,p*.16+N.xz*.06+uT*.004).r,bu=texture2D(uF,p*.71-uT*.01).g,big=texture2D(uN,p*.017+uT*.002).b;
  float sw=sin(dep*3.4-uT*1.5+big*7.)*.5+.5;float sf=uOpen>.5?0.:smoothstep(1.5,.02,dep)*(.4+.6*sw)+smoothstep(.34,.0,dep)*.8;
  float wcap=smoothstep(.55,1.15,(vH+length(g)*1.4)*(.55+.7*big))*smoothstep(.5,1.3,uAmp*m.y)*.95;float ro2=uR.y>0.?smoothstep(uR.y*.6,uR.y,rogue(p.y))*1.4+smoothstep(uR.y*.2,uR.y*.7,rogue(p.y))*.5*step(uR.x,p.y):0.;
+ if(inW){float an=atan(p.y-860.,p.x-640.);float sp2=sin(an*3.+log(wq+2.)*7.-uT*2.6)*.5+.5;fm=max(fm,sp2*sp2*smoothstep(62.,16.,wq)*.95+smoothstep(7.,2.,wq));}
  float f=max(max(sf,wcap),max(fm*1.15,ro2));float fo=smoothstep(1.-f*.95,1.35-f*.55,la*.75+bu*.3+f*.35)*step(.015,f);fo=mix(fo,f*.6,smoothstep(80.,420.,D));
  vec3 fc=(sunC*(.24+.36*ndl)*(.4+.6*sh)+mix(hor,top,.45)*.52)*vec3(.94,.98,1.);c=mix(c,fc*(.8+.3*bu),clamp(fo,0.,1.)*.93);
  float fg=smoothstep(fogR.x,fogR.y,D);fg=fg*(2.-fg)*.96;c=mix(c,fogC,fg);c+=flash*.05;

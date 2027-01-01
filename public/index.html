@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Making Waves</title>
-<meta name="claude:search" content="Making Waves is a 3D jet ski game. Players ride freely around an island bay with a harbour town, mangroves, a canyon, a shipwreck and a reef, race seven rivals or friends online on six courses, jump off waves and ramps, land flips, rolls and grabs, dive under water and outrun a giant rogue wave. Money buys upgrades, jet skis, riders, suits and trails. Rolling lit water with wakes and spray; navy, white and sea-green panels; an arcade water racing and stunt game.">
+<meta name="claude:search" content="Making Waves is a 3D jet ski game. Players ride freely around an island bay with a harbour town, mangroves, a river gorge, a volcano, an atoll, a sunken temple, a shipwreck and a reef, race seven rivals or friends online on eight courses, deliver parcels, rescue swimmers, hunt treasure, jump off waves and ramps, land flips, rolls and grabs, dive under water and outrun a giant rogue wave. Money buys upgrades, jet skis, riders, suits and trails. Rolling lit water with wakes and spray; navy, white and sea-green panels; an arcade water racing and stunt game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Race, flip and dive around an island bay, then try to outrun the rogue wave.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1f4d'/%3E%3Cpath d='M3 22c4-9 9-13 15-13 5 0 8 3 8 6-3-3-8-2-9 2 0 3 4 5 12 5v4H3z' fill='%23fff'/%3E%3Cpath d='M3 26h26v3H3z' fill='%232fe0c0'/%3E%3C/svg%3E">
@@ -42,7 +42,7 @@ kbd{font:700 14px Outfit,sans-serif;background:#fff;color:var(--navy);border-rad
 </style>
 <section id="title" hidden>
   <h1>Making<br>Waves</h1>
-  <div id="tbot"><p>One bay, six races, your friends and one very large wave.</p>
+  <div id="tbot"><p>One bay, eight races, your friends and one very large wave.</p>
   <button class="go" id="play">Ride into the bay</button>
   <button id="bpal">Play with friends</button></div>
 </section>
@@ -66,6 +66,8 @@ kbd{font:700 14px Outfit,sans-serif;background:#fff;color:var(--navy);border-rad
 #feed{position:absolute;left:14px;top:46%;display:grid;gap:5px;justify-items:start}#feed div{background:#071433cc;border-radius:9px;padding:4px 11px;font-weight:600;font-size:15px;animation:fin .2s}@keyframes fin{from{opacity:0;transform:translateX(-20px)}}
 #av{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(320px,52vw);text-align:center;font-weight:700;text-shadow:0 1px 6px #071433}#av i{display:block;height:14px;border-radius:7px;background:#071433b8;overflow:hidden;box-shadow:0 0 0 2px #fff6;margin-top:5px}#av u{display:block;height:100%;background:var(--red)}
 #vig{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,#fff0 45%,#fff 115%)}
+#job{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#071433e6;border:2px solid #5fdc86;border-radius:12px;padding:8px 16px;text-align:center;color:#fff;font-weight:600;white-space:nowrap}#job[hidden]{display:none}#job span{display:block;color:#5fdc86;font-variant-numeric:tabular-nums}#job.hurry{border-color:#ff6a7c}#job.hurry span{color:#ff9db0}
+#hornb{display:none}.touch #hornb{display:block;position:absolute;left:max(24px,env(safe-area-inset-left));bottom:178px;min-height:44px;padding:0 16px;border-radius:22px;background:#071433b0;border:2px solid #ffffff66;color:#fff;font:600 15px Outfit,sans-serif;pointer-events:auto}@media(max-width:620px){#job{top:160px;font-size:14px}}@media(max-height:480px){.touch #hornb{bottom:150px}}
 #uw{position:absolute;inset:0;opacity:0;transition:opacity .15s;background:linear-gradient(#0a6f8c66,#032c48)}
 .sld{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 16px}
 #boostfx{position:absolute;inset:0;opacity:0;transition:opacity .2s;background:repeating-conic-gradient(from 0deg at 50% 45%,#fff0 0 5deg,#ffffff50 5.6deg 6deg,#fff0 6.6deg 11deg);-webkit-mask:radial-gradient(ellipse at 50% 45%,#0000 42%,#000 90%);mask:radial-gradient(ellipse at 50% 45%,#0000 42%,#000 90%)}
@@ -84,7 +86,7 @@ kbd{font:700 14px Outfit,sans-serif;background:#fff;color:var(--navy);border-rad
 @media(max-height:480px){#mapb canvas{width:88px;height:88px}#title{justify-content:center;gap:8px;padding-block:10px}#title h1{font-size:44px}#title p{font-size:15px}#title .go{min-height:46px}#tbot{gap:7px}#tb [data-k=throw]{bottom:98px}#tb [data-k=dive]{bottom:168px}.touch #spd{right:220px;bottom:18px}#feed{top:32%}#stick{bottom:18px}#tb [data-k=jump]{bottom:18px}#tb [data-k=grab]{bottom:16px}#tb [data-k=boost]{bottom:126px}.touch #tip{top:26%}.touch #av{bottom:20px}#prog{top:22px;bottom:auto}}
 </style>
 <div id="hud" hidden>
-  <div id="uw"></div><div id="vig"></div><div id="boostfx"></div>
+  <div id="uw"></div><div id="job" hidden><b></b><span></span></div><button id="hornb">Horn</button><div id="vig"></div><div id="boostfx"></div>
   <div id="tl" class="num"><div class="chip" id="pos" hidden><span>Position</span><b></b></div><div class="chip" id="time"><span></span><b></b></div></div>
   <div id="tr" class="num"><button id="pauseb" aria-label="Pause">II</button><div class="chip" id="cash">Cash<b></b></div></div>
   
@@ -145,6 +147,7 @@ input[type=text]{font:inherit;color:inherit;background:var(--deep);border:2px so
 <script src="ride.js"></script>
 <script src="audio.js"></script>
 <script src="world.js"></script>
+<script src="play.js"></script>
 <script src="net.js"></script>
 <script src="game.js"></script>
 </body>
